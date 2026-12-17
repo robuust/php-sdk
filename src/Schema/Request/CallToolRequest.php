@@ -21,6 +21,8 @@ use Mcp\Schema\JsonRpc\Request;
  */
 final class CallToolRequest extends Request
 {
+    private ?\stdClass $jsonArguments = null;
+
     /**
      * @param string               $name      the name of the tool to invoke
      * @param array<string, mixed> $arguments the arguments to pass to the tool
@@ -34,6 +36,31 @@ final class CallToolRequest extends Request
     public static function getMethod(): string
     {
         return 'tools/call';
+    }
+
+    /**
+     * Keeps the original JSON types available for schema validation.
+     *
+     * @param \stdClass $arguments arguments before conversion to PHP arrays
+     *
+     * @return self copy of the tool call request
+     */
+    public function withJsonArguments(\stdClass $arguments): self
+    {
+        $request = clone $this;
+        $request->jsonArguments = $arguments;
+
+        return $request;
+    }
+
+    /**
+     * Returns the JSON object to check against the tool's input schema.
+     *
+     * @return array<string, mixed>|\stdClass arguments preserving JSON types when received over the wire
+     */
+    public function getJsonArguments(): array|\stdClass
+    {
+        return $this->jsonArguments ?? ($this->arguments ?: new \stdClass());
     }
 
     protected static function fromParams(?array $params): static
@@ -65,7 +92,7 @@ final class CallToolRequest extends Request
     {
         return [
             'name' => $this->name,
-            'arguments' => $this->arguments ?: new \stdClass(),
+            'arguments' => $this->getJsonArguments(),
         ];
     }
 }

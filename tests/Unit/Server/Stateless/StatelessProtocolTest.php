@@ -805,6 +805,30 @@ class StatelessProtocolTest extends TestCase
         $this->assertSame(Error::INVALID_PARAMS, $answer['body']['error']['code']);
     }
 
+    public function testToolArgumentValidationPreservesEmptyObjects(): void
+    {
+        $protocol = Server::builder()
+            ->setServerInfo('test-server', '1.0.0')
+            ->addTool(
+                static fn (array $params = []): string => (string) ($params['D'] ?? 'defaults'),
+                name: 'preview',
+                inputSchema: [
+                    'type' => 'object',
+                    'properties' => ['params' => ['type' => 'object']],
+                ],
+            )
+            ->buildStateless([ProtocolVersion::V2026_07_28]);
+
+        foreach ([[[], 'defaults'], [['params' => new \stdClass()], 'defaults'], [['params' => ['D' => 100]], '100']] as [$arguments, $expected]) {
+            $answer = self::call($protocol, 'tools/call', ['name' => 'preview', 'arguments' => (object) $arguments], ['Mcp-Name' => 'preview']);
+            $this->assertSame($expected, $answer['body']['result']['content'][0]['text'] ?? null);
+        }
+
+        $invalid = self::call($protocol, 'tools/call', ['name' => 'preview', 'arguments' => ['params' => []]], ['Mcp-Name' => 'preview']);
+        $this->assertSame(Error::INVALID_PARAMS, $invalid['body']['error']['code']);
+        $this->assertSame('/params', $invalid['body']['error']['data']['validation_errors'][0]['pointer']);
+    }
+
     #[TestDox('an unknown prompt is a bad parameter too')]
     public function testUnknownPromptUsesInvalidParams(): void
     {

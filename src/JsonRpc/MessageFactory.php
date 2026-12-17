@@ -131,7 +131,8 @@ final class MessageFactory
             return [new InvalidInputMessageException('A JSON-RPC message must not be empty.')];
         }
 
-        if (array_is_list($data)) {
+        $isBatch = array_is_list($data);
+        if ($isBatch) {
             if (\count($data) > $this->maxBatchSize) {
                 return [new InvalidInputMessageException(\sprintf('JSON-RPC batch size %d exceeds the maximum allowed batch size of %d.', \count($data), $this->maxBatchSize))];
             }
@@ -142,13 +143,22 @@ final class MessageFactory
         }
 
         $messages = [];
-        foreach ($batch as $message) {
+        $wire = null;
+        foreach ($batch as $index => $message) {
             try {
                 if (!\is_array($message)) {
                     throw new InvalidInputMessageException('A JSON-RPC message must be a JSON object.');
                 }
 
-                $messages[] = $this->createMessage($message);
+                $arguments = null;
+                if (Schema\Request\CallToolRequest::getMethod() === ($message['method'] ?? null)) {
+                    // Keep JSON object/list identity for validation, alongside the 0.9 PHP array representation.
+                    $wire ??= json_decode($input) ?? false;
+                    $wireMessage = $isBatch && \is_array($wire) ? $wire[$index] : $wire;
+                    $arguments = $wireMessage->params->arguments ?? null;
+                }
+
+                $messages[] = $this->createMessage($message, $arguments instanceof \stdClass ? $arguments : null);
             } catch (InvalidInputMessageException $e) {
                 // Recover the id only when it's a valid JSON-RPC scalar;
                 // a null or malformed id is left at the exception's null default.
@@ -165,11 +175,12 @@ final class MessageFactory
     /**
      * Creates a single message object from parsed JSON data.
      *
-     * @param array<string, mixed> $data
+     * @param array<string, mixed> $data      parsed message
+     * @param \stdClass|null       $arguments original JSON tool arguments
      *
      * @throws InvalidInputMessageException
      */
-    private function createMessage(array $data): MessageInterface
+    private function createMessage(array $data, ?\stdClass $arguments = null): MessageInterface
     {
         try {
             if (isset($data['error'])) {
@@ -189,8 +200,11 @@ final class MessageFactory
             }
 
             $messageClass = $this->findMessageClassByMethod($data['method']);
+            $message = $messageClass::fromArray($data);
 
-            return $messageClass::fromArray($data);
+            return $message instanceof Schema\Request\CallToolRequest && null !== $arguments
+                ? $message->withJsonArguments($arguments)
+                : $message;
         } catch (InvalidArgumentException $e) {
             throw new InvalidInputMessageException($e->getMessage(), 0, $e);
         }

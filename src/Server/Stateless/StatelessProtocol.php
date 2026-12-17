@@ -265,7 +265,7 @@ final class StatelessProtocol
             );
         }
 
-        return $this->dispatch($method, $decoded, $meta, $id, !$headerLayer || self::acceptsEventStream($headers), $accessToken);
+        return $this->dispatch($method, $body, $decoded, $meta, $id, !$headerLayer || self::acceptsEventStream($headers), $accessToken);
     }
 
     /**
@@ -445,10 +445,10 @@ final class StatelessProtocol
     /**
      * @param array<string, mixed> $decoded
      */
-    private function dispatch(string $method, array $decoded, RequestMeta $meta, string|int|null $id, bool $wantsStream = false, ?AccessToken $accessToken = null): StatelessResult
+    private function dispatch(string $method, string $body, array $decoded, RequestMeta $meta, string|int|null $id, bool $wantsStream = false, ?AccessToken $accessToken = null): StatelessResult
     {
         try {
-            $messages = $this->messageFactory->create(json_encode($decoded, \JSON_THROW_ON_ERROR));
+            $messages = $this->messageFactory->create($body);
         } catch (\Throwable $e) {
             $this->logger->warning('Rejected an unparseable modern-era request.', ['method' => $method, 'exception' => $e]);
 
